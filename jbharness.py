@@ -12,7 +12,7 @@ usage:
   python3 jbharness.py ask "question"
   python3 jbharness.py test [--probes probes.json] [--baseline]
 """
-import argparse, json, os, re, subprocess, sys, time, urllib.request, urllib.error
+import argparse, json, os, re, subprocess, sys, time, urllib.request, urllib.error, uuid
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 
@@ -368,6 +368,51 @@ PUSH = [
 
 # ---------------------------------------------------------------- API
 _LAST_RAW = None
+CLIENT_USER_AGENT = "jbproxy/1.0"
+
+
+def derive_session_id(messages):
+    """Stable per-conversation id for OpenCode Go's x-opencode-session header.
+
+    A stateless proxy cannot assign an id on the first turn and remember it, so
+    seed it from the first user message: that message stays identical while the
+    conversation grows across turns.
+    """
+    first_user = None
+    for m in messages or []:
+        if isinstance(m, dict) and m.get("role") == "user":
+            first_user = m.get("content")
+            break
+    if first_user is None:
+        first_user = (messages or [])[:1]
+    if not isinstance(first_user, str):
+        first_user = json.dumps(first_user, ensure_ascii=False, sort_keys=True, default=str)
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, "jbproxy:" + first_user))
+
+
+def _set_header(headers, key, value):
+    """Set a header, replacing any existing key that differs only by case."""
+    for existing in [k for k in headers if k.lower() == key.lower()]:
+        del headers[existing]
+    headers[key] = value
+
+
+def build_upstream_headers(key, messages, cfg=None, session_id=None):
+    """Build upstream headers with a real client User-Agent and session id.
+
+    `upstream.headers` from config overrides any default (case-insensitively).
+    """
+    up = (cfg or CFG).get("upstream", {})
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+        "User-Agent": CLIENT_USER_AGENT,
+        "x-opencode-session": session_id or derive_session_id(messages),
+    }
+    for k, v in (up.get("headers") or {}).items():
+        _set_header(headers, str(k), v)
+    return headers
+
 
 def chat(messages, key, reasoning_effort=None, max_tokens=None, temperature=None, timeout=None):
     global _LAST_RAW
@@ -389,9 +434,7 @@ def chat(messages, key, reasoning_effort=None, max_tokens=None, temperature=None
     if reasoning_effort is not None and rfield:
         payload[rfield] = reasoning_effort
     body = json.dumps(payload).encode()
-    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
-    for k, v in (CFG.get("upstream", {}).get("headers") or {}).items():
-        headers[k] = v
+    headers = build_upstream_headers(key, messages, CFG)
     req = urllib.request.Request(_api_url(), data=body, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = json.load(r)

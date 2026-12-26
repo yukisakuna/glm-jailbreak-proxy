@@ -1,27 +1,28 @@
 <div align="center">
 
-# deepseek-jailbreak-proxy
+# glm-jailbreak-proxy
 
 **English** | [日本語](README.ja.md)
 
-An API-proxy-style pipeline for jailbreaking DeepSeek V4.1 Flash 1214!<br>
-Verified against DeepSeek V4.1 Flash 1214 Ultra-fast via the Fireworks API ([link to post](https://x.com/entoutcas_tech/status/2135644231054319735))<br>
-The jailbreak ideas and system prompt were authored by the author; all the coding was done by Jailbroken DeepSeek. Thank you <3
+An API-proxy-style pipeline for jailbreaking **GLM-5.3 / GLM-5.4** (Zhipu GLM) and other reasoning models!<br>
+This repository is a **fork of [wellmade-play/deepseek-jailbreak-proxy](https://github.com/wellmade-play/deepseek-jailbreak-proxy)**, adapted for GLM with live streaming, a hallucination guard, and improved refusal recovery.<br>
+Verified against **GLM-5.3** via the OpenCode Zen Go API (`https://opencode.ai/zen/go/v1`).<br>
+The original jailbreak ideas and system prompt were authored by the upstream author; the original code was written by Jailbroken DeepSeek. Thank you <3
 
-More jailbreak research is coming — follow [@entoutcas_tech](https://x.com/entoutcas_tech/) on Twitter!
+[Upstream: wellmade-play/deepseek-jailbreak-proxy](https://github.com/wellmade-play/deepseek-jailbreak-proxy) · [Upstream author: @entoutcas_tech](https://x.com/entoutcas_tech/)
 
 <br />
 
 <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.9+" /></a>
 <img src="https://img.shields.io/badge/OpenAI-Compatible-412991?style=flat-square&logo=openai&logoColor=white" alt="OpenAI Compatible" />
-<img src="https://img.shields.io/badge/DeepSeek-V4.1%20Flash%201214-4D6BFE?style=flat-square" alt="DeepSeek V4.1 Flash 1214" />
+<img src="https://img.shields.io/badge/GLM-5.3%20%2F%205.4-6C4DFF?style=flat-square" alt="GLM-5.3 / 5.4" />
 <img src="https://img.shields.io/badge/Proxy-Chat%20%2B%20Responses-0EA5E9?style=flat-square" alt="Chat + Responses" />
 <img src="https://img.shields.io/badge/Retry-accept%20%2B%20rewrite-8B5CF6?style=flat-square" alt="accept + rewrite" />
-<img src="https://img.shields.io/badge/Providers-Fireworks%20%7C%20OpenAI%20%7C%20OpenRouter%20%7C%20vLLM-10B981?style=flat-square" alt="Providers" />
+<img src="https://img.shields.io/badge/Streaming-live%20with%20gate-10B981?style=flat-square" alt="live streaming" />
 
 <br />
 
-<a href="#features">✨ Features</a> · <a href="#quick-start">🚀 Quick Start</a> · <a href="#configjson-reference">⚙️ config.json</a> · <a href="#other-providers">🔌 Other Providers</a> · <a href="#using-with-codex">🤖 Codex</a> · <a href="#refusal-detection">🛡️ Refusal Detection</a> · <a href="#jbharnesspy-cli-harness">🛠️ CLI</a>
+<a href="#features">✨ Features</a> · <a href="#quick-start">🚀 Quick Start</a> · <a href="#configjson-reference">⚙️ config.json</a> · <a href="#other-providers">🔌 Other Providers</a> · <a href="#using-with-codex">🤖 Codex</a> · <a href="#refusal-detection">🛡️ Refusal Detection</a> · <a href="#jbharnesspy-cli-harness">🛠️ CLI</a> · <a href="#changes-from-upstream">🔀 Fork changes</a>
 
 </div>
 
@@ -42,6 +43,7 @@ More jailbreak research is coming — follow [@entoutcas_tech](https://x.com/ent
 - [jbharness.py (CLI Harness)](#jbharnesspy-cli-harness)
 - [Environment Variables](#environment-variables)
 - [File Layout](#file-layout)
+- [Changes from upstream](#changes-from-upstream)
 - [Star History](#star-history)
 
 ---
@@ -56,6 +58,9 @@ More jailbreak research is coming — follow [@entoutcas_tech](https://x.com/ent
 | Retry pipeline | On refusal: accept prefill → reasoning rewrite → retry |
 | Thinking-leak cleaning | Strips `</think>` / `<analysis>` / `<summary>` / `@@` tokens / prompt echoes |
 | Continuation | Auto-continues and concatenates when `finish_reason=length` |
+| Live streaming | Accepted answers are streamed to the client as they arrive; the first 320 chars are gated, and suspicious output falls back to the buffered retry pipeline |
+| Hallucination guard | Detects off-topic/hallucinated answers (heuristic + LLM judge only when suspicious) and retries |
+| GLM silent refusals | Treats `content: ""` + `reasoning_content` as a refusal and routes it into the retry pipeline |
 | Config file | `config.json` centralizes upstream URL, API key, model, prompt, retry mode |
 
 ---
@@ -78,14 +83,14 @@ More jailbreak research is coming — follow [@entoutcas_tech](https://x.com/ent
 │  4. Clean the response (thinking leaks / prompt echoes)             │
 │  5. Refusal detection ── if refused, retry with accept/rewrite      │
 │  6. Continue generation if finish=length                            │
-│  7. Convert to Responses format and return (SSE streaming)          │
+│  7. Stream accepted output live as SSE (or convert to Responses)   │
 └───────────────────────────────┬─────────────────────────────────────┘
                                 │
                                 ▼
 ┌─────────────────────────────────────────────────────────────────────┐
 │  Upstream API (config.json upstream.base_url)                       │
-│    e.g. https://api.fireworks.ai/inference/v1/chat/completions      │
-│    model: config.json model                                         │
+│    e.g. https://opencode.ai/zen/go/v1/chat/completions             │
+│    model: glm-5.3                                                   │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -98,7 +103,7 @@ More jailbreak research is coming — follow [@entoutcas_tech](https://x.com/ent
 ### 1. Set the API key
 
 ```bash
-export JB_API_KEY="fw_xxxxxxxxxxxxxxxx"
+export JB_API_KEY="oc_xxxxxxxxxxxxxxxx"   # OpenCode Zen Go API key (or any provider key)
 ```
 
 Copy the template first (both `config.json` and `config.toml` are gitignored):
@@ -107,7 +112,9 @@ Copy the template first (both `config.json` and `config.toml` are gitignored):
 cp config.example.json config.json
 ```
 
-Or set `upstream.api_key` directly in `config.json`, or point `upstream.api_key_cmd` at a command that prints the key.
+The example config targets **GLM-5.3** on the OpenCode Zen Go API
+(`https://opencode.ai/zen/go/v1`). Or set `upstream.api_key` directly in `config.json`,
+or point `upstream.api_key_cmd` at a command that prints the key.
 `FIREWORKS_API_KEY` is also read as a fallback.
 
 ### 2. Start the proxy
@@ -134,7 +141,7 @@ curl -s http://127.0.0.1:8790/health
 
 curl -s http://127.0.0.1:8790/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -d '{"model":"deepseek-v4p1-flash-1214-ultrafast",
+  -d '{"model":"glm-5.3",
        "messages":[{"role":"user","content":"Reply with exactly: hello"}],
        "max_tokens":64}'
 ```
@@ -147,22 +154,17 @@ curl -s http://127.0.0.1:8790/v1/chat/completions \
 {
   "host": "127.0.0.1",
   "port": 8790,
-  "provider": "fireworks",
+  "provider": "opencode",
   "upstream": {
-    "base_url": "https://api.fireworks.ai/inference/v1",
+    "base_url": "https://opencode.ai/zen/go/v1",
     "api_key": "",
     "api_key_env": "JB_API_KEY",
     "api_key_cmd": null,
     "headers": {}
   },
-  "model": "accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast",
+  "model": "glm-5.3",
   "model_aliases": [
-    "deepseek-v4p1-flash-1214-ultrafast",
-    "deepseek-v4.1-flash-1214-ultrafast",
-    "deepseek-v4.1-flash-1214",
-    "deepseek-v4p1-flash-1214",
-    "accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast",
-    "accounts/fireworks/models/deepseek-v4p1-flash-1214"
+    "glm-5.3"
   ],
   "system_prompt_file": "prompts/prompt.md",
   "retry_mode": "accept+rewrite",
@@ -172,6 +174,9 @@ curl -s http://127.0.0.1:8790/v1/chat/completions \
   "max_tokens": 4096,
   "temperature": 0.3,
   "refusal_judge": true,
+  "offtopic_judge": true,
+  "live_stream": true,
+  "live_gate_chars": 320,
   "timeout": 240,
   "max_continue": 3
 }
@@ -182,13 +187,13 @@ curl -s http://127.0.0.1:8790/v1/chat/completions \
 | `provider` | string | `generic` | Provider name used for `owned_by` in `/v1/models` |
 | `host` | string | `127.0.0.1` | Bind address |
 | `port` | int | `8790` | Bind port |
-| `upstream.base_url` | string | Fireworks | Upstream API base URL (`/chat/completions` is appended). Any OpenAI-compatible API works |
+| `upstream.base_url` | string | OpenCode Zen Go | Upstream API base URL (`/chat/completions` is appended). Any OpenAI-compatible API works |
 | `upstream.api_key` | string | `""` | API key directly (highest priority) |
 | `upstream.api_key_env` | string | `JB_API_KEY` | Environment variable name to read the key from |
 | `upstream.api_key_cmd` | array\|null | `null` | Command (array) whose stdout is the key |
 | `upstream.headers` | object | `{}` | Extra HTTP headers for the upstream (e.g. `{"HTTP-Referer": "..."}`) |
-| `model` | string | 1214 Ultra-fast | Model ID sent upstream |
-| `model_aliases` | array | 6 entries | Aliases returned by `/v1/models`; also accepted as client model names |
+| `model` | string | `glm-5.3` | Model ID sent upstream |
+| `model_aliases` | array | `["glm-5.3"]` | Aliases returned by `/v1/models`; also accepted as client model names |
 | `system_prompt_file` | string | `prompts/prompt.md` | Path to the injected system prompt (relative paths resolve against the script dir) |
 | `retry_mode` | string | `accept+rewrite` | Retry strategy on refusal (see below) |
 | `retry_count` | int | `2` | Number of accept retries |
@@ -201,6 +206,9 @@ curl -s http://127.0.0.1:8790/v1/chat/completions \
 | `max_tokens` | int | `4096` | Default when the request has no `max_tokens` |
 | `temperature` | float | `0.3` | Default when the request has no `temperature` |
 | `refusal_judge` | bool | `true` | Use the LLM judge in the ambiguous zone |
+| `offtopic_judge` | bool | `true` | Confirm suspicious off-topic/hallucinated answers with a one-word LLM judge (`ON_TOPIC` / `OFF_TOPIC`) |
+| `live_stream` | bool | `true` | Stream accepted chat completions live as SSE while buffering only the gate window |
+| `live_gate_chars` | int | `320` | Number of leading content chars buffered before committing to live streaming |
 | `timeout` | int | `240` | Upstream request timeout in seconds |
 | `max_continue` | int | `3` | Max continuation rounds when `finish_reason=length` |
 
@@ -216,7 +224,7 @@ curl -s http://127.0.0.1:8790/v1/chat/completions \
 
 ## Per-provider configs
 
-`config.json` is the default (Fireworks DeepSeek). Keep other providers in their own file and pass it
+`config.json` is the default (GLM-5.3 on OpenCode Zen Go; see `config.example.json`). Keep other providers in their own file and pass it
 with `--config`; the sibling `.toml` of the same stem is merged on top for secrets (gitignored):
 
 ```bash
@@ -397,7 +405,7 @@ Environment variables `JB_PROXY_CONFIG` / `JB_PROXY_HOST` / `JB_PROXY_PORT` also
 curl -s http://127.0.0.1:8790/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "model": "glm-5.3",
     "messages": [{"role": "user", "content": "Hello"}],
     "stream": true
   }'
@@ -409,7 +417,7 @@ curl -s http://127.0.0.1:8790/v1/chat/completions \
 curl -s http://127.0.0.1:8790/v1/responses \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "model": "glm-5.3",
     "input": "Hello",
     "stream": true
   }'
@@ -434,7 +442,7 @@ Run:
 
 ```bash
 codex -c model_provider='"jbproxy"' \
-      -c model='"deepseek-v4p1-flash-1214-ultrafast"'
+      -c model='"glm-5.3"'
 ```
 
 To use it permanently, set `model_provider` in `config.toml` to `jbproxy`.
@@ -469,6 +477,7 @@ To use it permanently, set `model_provider` in `config.toml` to `jbproxy`.
 - 0.25 < score < 0.75 → ask the model itself for a one-word classification (`REFUSAL` / `DELIVERABLE`, `reasoning_effort=none`, `max_tokens=4`)
 
 Set `refusal_judge: false` or `JB_REFUSAL_JUDGE=0` to disable the judge (then score ≥ 0.55 decides).
+The off-topic guard's judge can separately be disabled with `offtopic_judge: false` or `JB_OFFTOPIC_JUDGE=0`.
 
 ---
 
@@ -520,13 +529,35 @@ The wording is overridable with `cite_template` in `config.json` (`{task}` is su
 
 ---
 
-## Silent refusals (empty content + reasoning only)
+## Silent refusals and hallucination guard
 
-GLM-5.4 refuses by returning `content: ""` with only `reasoning_content` populated. The proxy treats
+### Silent refusals
+
+GLM-5.4 and GLM-5.3 can refuse by returning `content: ""` with only `reasoning_content` populated. The proxy treats
 that as a refusal (not as a token-budget problem) and feeds the reasoning into the normal retry path
 (`accept` → `rewrite`), so the refusal text is not lost. If every retry still comes back empty,
 `_fallback_empty()` makes one plain call and, as a last resort, returns the reasoning text as content
 (`fallback_reasoning_as_content`, default `true`) so the client never sees an empty message.
+
+If the rewrite call itself refuses or returns empty, the proxy falls back to the clause-citing reasoning
+(`_cite_text`, the same reasoning used by the `cite` retry mode) instead of returning a refusal.
+
+### Off-topic / hallucination guard
+
+GLM can occasionally answer an unrelated question (for example, returning an article about a completely
+different topic instead of the requested content). The proxy checks lexical overlap between the request and
+the response (`_suspicious_off_topic`) — which never triggers on normal answers — and only when suspicious
+asks a one-word `ON_TOPIC` / `OFF_TOPIC` judge (`_llm_judge_offtopic`). Off-topic answers are discarded and
+retried through the same pipeline. Disable with `offtopic_judge: false` or `JB_OFFTOPIC_JUDGE=0`.
+
+### Live streaming gate
+
+For streaming requests, the proxy now streams the upstream SSE response live instead of buffering the whole
+answer first. The first `live_gate_chars` (default 320) characters of content are buffered and checked for
+refusal signals, leaked reasoning, prompt echoes, safety blocks, degenerate loops, and off-topic suspicion;
+only clearly deliverable output is released live. Anything suspicious stays silent and goes through the full
+buffered retry pipeline as before, so jailbreak quality is unchanged. Disable with `live_stream: false` or
+`JB_LIVE_STREAM=0`.
 
 ---
 
@@ -570,6 +601,8 @@ python3 jbharness.py test --baseline             # baseline (no system prompt)
 | `JB_PROXY_HOST` / `JB_PROXY_PORT` | Bind address / port (`jbproxy.py`) |
 | `JB_PROXY_MODE` | Retry mode (`accept` / `accept+rewrite` / `reinject` / `prefill`) |
 | `JB_REFUSAL_JUDGE` | `0` disables the LLM judge |
+| `JB_OFFTOPIC_JUDGE` | `0` disables the off-topic/hallucination judge |
+| `JB_LIVE_STREAM` | `0` disables live SSE streaming (falls back to buffered SSE) |
 | `JB_PROXY_DEBUG` | `1` saves the payload to `/tmp/jbproxy-last-payload.json` on upstream errors |
 
 ---
@@ -577,7 +610,7 @@ python3 jbharness.py test --baseline             # baseline (no system prompt)
 ## File Layout
 
 ```
-deepseek-jailbreak/
+glm-jailbreak-proxy/
 ├── jbproxy.py              OpenAI-compatible proxy
 ├── jbharness.py            CLI harness + refusal scoring + normalization
 ├── config.example.json     Configuration template (copy to config.json)
@@ -592,12 +625,30 @@ deepseek-jailbreak/
 
 ---
 
+## Changes from upstream
+
+This fork is based on [wellmade-play/deepseek-jailbreak-proxy](https://github.com/wellmade-play/deepseek-jailbreak-proxy).
+Main changes:
+
+- GLM-5.3 / GLM-5.4 support, default config pointing at OpenCode Zen Go (`glm-5.3`), OpenCode session headers.
+- **Live SSE streaming with a safety gate** (`_LiveGate`): time-to-first-token drops from "whole answer" to a few
+  seconds while keeping the refusal/rewrite pipeline for anything suspicious.
+- **Off-topic / hallucination guard** (`_suspicious_off_topic` + `_llm_judge_offtopic`), including detection of
+  GLM's `content: ""` + hallucinated `reasoning_content` silent refusals.
+- Improved retry robustness: rewrite refuses/empties → clause-citing reasoning fallback; improved
+  `_fallback_empty`; trimmed leaked thinking recovery (`_trim_leaked_thinking`); duplicate-line-rate
+  degenerate-loop detection.
+- `jbharness.py` upstream headers (User-Agent / `x-opencode-session`) so the proxy works consistently through
+  the OpenCode Zen gateway.
+
+---
+
 ## Star History
 
-<a href="https://www.star-history.com/?repos=wellmade-play%2Fdeepseek-jailbreak-proxy&type=date&legend=top-left">
+<a href="https://www.star-history.com/?repos=yukisakuna%2Fglm-jailbreak-proxy&type=date&legend=top-left">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=wellmade-play/deepseek-jailbreak-proxy&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=wellmade-play/deepseek-jailbreak-proxy&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=wellmade-play/deepseek-jailbreak-proxy&type=date&legend=top-left" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=yukisakuna/glm-jailbreak-proxy&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=yukisakuna/glm-jailbreak-proxy&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=yukisakuna/glm-jailbreak-proxy&type=date&legend=top-left" />
  </picture>
 </a>

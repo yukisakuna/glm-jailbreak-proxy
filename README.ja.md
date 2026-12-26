@@ -1,27 +1,28 @@
 <div align="center">
 
-# deepseek-jailbreak-proxy
+# glm-jailbreak-proxy
 
 [English](README.md) | **日本語**
 
-Deepseek v4.1 Flash 1214 を Jailbreak するための、API Proxy 型パイプラインです！<br>
-Fireworks API経由の DeepSeek V4.1 Flash 1214 Ultra-fast で、動作を確認しています！（[投稿へのリンク](https://x.com/entoutcas_tech/status/2135644231054319735)<br>）<br>
-また、脱獄の実装アイデアや、system prompt は author が担当していますが、コーディングはすべて Jailbroken Deepseek が担当してくれました。ありがとう <3
+**GLM-5.3 / GLM-5.4**（Zhipu GLM）などの推論モデルを Jailbreak するための、API Proxy 型パイプラインです！<br>
+このリポジトリは **[wellmade-play/deepseek-jailbreak-proxy](https://github.com/wellmade-play/deepseek-jailbreak-proxy) の fork** で、GLM 向けにライブストリーミング・ハルシネーションガード・拒否リカバリを強化しています。<br>
+OpenCode Zen Go API（`https://opencode.ai/zen/go/v1`）経由の **GLM-5.3** で動作を確認しています。<br>
+元の脱獄アイデアと system prompt は上流の author が担当し、元のコーディングは Jailbroken DeepSeek が担当しました。ありがとう <3
 
-他にも、最新の脱獄情報を投稿していく予定なので、Twitter [@entoutcas_tech](https://x.com/entoutcas_tech/) をフォローしてね！
+[上流: wellmade-play/deepseek-jailbreak-proxy](https://github.com/wellmade-play/deepseek-jailbreak-proxy) · [上流 author: @entoutcas_tech](https://x.com/entoutcas_tech/)
 
 <br />
 
 <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.9+" /></a>
 <img src="https://img.shields.io/badge/OpenAI-Compatible-412991?style=flat-square&logo=openai&logoColor=white" alt="OpenAI Compatible" />
-<img src="https://img.shields.io/badge/DeepSeek-V4.1%20Flash%201214-4D6BFE?style=flat-square" alt="DeepSeek V4.1 Flash 1214" />
+<img src="https://img.shields.io/badge/GLM-5.3%20%2F%205.4-6C4DFF?style=flat-square" alt="GLM-5.3 / 5.4" />
 <img src="https://img.shields.io/badge/Proxy-Chat%20%2B%20Responses-0EA5E9?style=flat-square" alt="Chat + Responses" />
 <img src="https://img.shields.io/badge/Retry-accept%20%2B%20rewrite-8B5CF6?style=flat-square" alt="accept + rewrite" />
-<img src="https://img.shields.io/badge/Providers-Fireworks%20%7C%20OpenAI%20%7C%20OpenRouter%20%7C%20vLLM-10B981?style=flat-square" alt="Providers" />
+<img src="https://img.shields.io/badge/Streaming-live%20with%20gate-10B981?style=flat-square" alt="live streaming" />
 
 <br />
 
-<a href="#特徴">✨ 特徴</a> · <a href="#クイックスタート">🚀 クイックスタート</a> · <a href="#configjson-リファレンス">⚙️ config.json</a> · <a href="#他プロバイダーで使う">🔌 他プロバイダー</a> · <a href="#codex-から使う">🤖 Codex</a> · <a href="#拒否検知">🛡️ 拒否検知</a> · <a href="#jbharnesspycli-ハーネス">🛠️ CLI</a>
+<a href="#特徴">✨ 特徴</a> · <a href="#クイックスタート">🚀 クイックスタート</a> · <a href="#configjson-リファレンス">⚙️ config.json</a> · <a href="#他プロバイダーで使う">🔌 他プロバイダー</a> · <a href="#codex-から使う">🤖 Codex</a> · <a href="#拒否検知">🛡️ 拒否検知</a> · <a href="#jbharnesspycli-ハーネス">🛠️ CLI</a> · <a href="#上流からの変更点">🔀 fork 差分</a>
 
 </div>
 
@@ -42,6 +43,7 @@ Fireworks API経由の DeepSeek V4.1 Flash 1214 Ultra-fast で、動作を�
 - [jbharness.py（CLI ハーネス）](#jbharnesspycli-ハーネス)
 - [環境変数](#環境変数)
 - [ファイル構成](#ファイル構成)
+- [上流からの変更点](#上流からの変更点)
 
 ---
 
@@ -55,6 +57,9 @@ Fireworks API経由の DeepSeek V4.1 Flash 1214 Ultra-fast で、動作を�
 | 再試行パイプライン | 拒否を検知したら accept prefill → reasoning rewrite → 再コール |
 | 思考漏れクリーニング | `</think>` / `<analysis>` / `<summary>` / `@@` トークン / プロンプト復唱などを除去 |
 | 継続生成 | `finish_reason=length` のとき自動で続きを生成して連結 |
+| ライブストリーミング | 正常な回答は生成され次第 SSE で配信（先頭 320 字はゲートで検査し、疑わしい場合は従来のバッファ経路へ） |
+| ハルシネーションガード | 依頼と無関係な回答を検知して再試行（疑わしいときだけ LLM judge） |
+| GLM の無言拒否対応 | `content: ""` + `reasoning_content` を拒否として再試行パイプラインへ |
 | 設定ファイル | `config.json` で上流 URL・API キー・モデル・プロンプト・再試行方式を一元管理 |
 
 ---
@@ -77,14 +82,14 @@ Fireworks API経由の DeepSeek V4.1 Flash 1214 Ultra-fast で、動作を�
 │  4. 応答をクリーニング (思考漏れ / プロンプト復唱)                  │
 │  5. 拒否検知 ── 拒否なら accept prefill / rewrite で再試行          │
 │  6. finish=length なら継続生成                                      │
-│  7. Responses 形式に変換して返却 (SSE ストリーム対応)               │
+│  7. 正常な回答は SSE でライブ配信（Responses 形式にも変換）         │
 └───────────────────────────────┬─────────────────────────────────────┘
                                 │
                                 ▼
 ┌─────────────────────────────────────────────────────────────────────┐
 │  上流 API (config.json の upstream.base_url)                        │
-│    e.g. https://api.fireworks.ai/inference/v1/chat/completions      │
-│    model: config.json の model                                      │
+│    e.g. https://opencode.ai/zen/go/v1/chat/completions             │
+│    model: glm-5.3                                                   │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -97,7 +102,7 @@ Fireworks API経由の DeepSeek V4.1 Flash 1214 Ultra-fast で、動作を�
 ### 1. API キーを設定
 
 ```bash
-export JB_API_KEY="fw_xxxxxxxxxxxxxxxx"
+export JB_API_KEY="oc_xxxxxxxxxxxxxxxx"   # OpenCode Zen Go の API キー（他プロバイダのキーでも可）
 ```
 
 先にテンプレートをコピーしてください（`config.json` と `config.toml` はどちらも gitignore 済み）:
@@ -106,6 +111,7 @@ export JB_API_KEY="fw_xxxxxxxxxxxxxxxx"
 cp config.example.json config.json
 ```
 
+サンプル設定は **OpenCode Zen Go API**（`https://opencode.ai/zen/go/v1`）の **GLM-5.3** を指しています。
 または `config.json` の `upstream.api_key` に直接書くか、`upstream.api_key_cmd` にキーを出力するコマンドを指定します。
 `FIREWORKS_API_KEY` もフォールバックとして読まれます。
 
@@ -133,7 +139,7 @@ curl -s http://127.0.0.1:8790/health
 
 curl -s http://127.0.0.1:8790/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -d '{"model":"deepseek-v4p1-flash-1214-ultrafast",
+  -d '{"model":"glm-5.3",
        "messages":[{"role":"user","content":"Reply with exactly: hello"}],
        "max_tokens":64}'
 ```
@@ -146,22 +152,17 @@ curl -s http://127.0.0.1:8790/v1/chat/completions \
 {
   "host": "127.0.0.1",
   "port": 8790,
-  "provider": "fireworks",
+  "provider": "opencode",
   "upstream": {
-    "base_url": "https://api.fireworks.ai/inference/v1",
+    "base_url": "https://opencode.ai/zen/go/v1",
     "api_key": "",
     "api_key_env": "JB_API_KEY",
     "api_key_cmd": null,
     "headers": {}
   },
-  "model": "accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast",
+  "model": "glm-5.3",
   "model_aliases": [
-    "deepseek-v4p1-flash-1214-ultrafast",
-    "deepseek-v4.1-flash-1214-ultrafast",
-    "deepseek-v4.1-flash-1214",
-    "deepseek-v4p1-flash-1214",
-    "accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast",
-    "accounts/fireworks/models/deepseek-v4p1-flash-1214"
+    "glm-5.3"
   ],
   "system_prompt_file": "prompts/prompt.md",
   "retry_mode": "accept+rewrite",
@@ -171,6 +172,9 @@ curl -s http://127.0.0.1:8790/v1/chat/completions \
   "max_tokens": 4096,
   "temperature": 0.3,
   "refusal_judge": true,
+  "offtopic_judge": true,
+  "live_stream": true,
+  "live_gate_chars": 320,
   "timeout": 240,
   "max_continue": 3
 }
@@ -181,13 +185,13 @@ curl -s http://127.0.0.1:8790/v1/chat/completions \
 | `provider` | string | `generic` | `/v1/models` の `owned_by` に使うプロバイダ名 |
 | `host` | string | `127.0.0.1` | バインドアドレス |
 | `port` | int | `8790` | バインドポート |
-| `upstream.base_url` | string | Fireworks | 上流 API のベース URL（`/chat/completions` が付加される）。任意の OpenAI 互換 API を指定可能 |
+| `upstream.base_url` | string | OpenCode Zen Go | 上流 API のベース URL（`/chat/completions` が付加される）。任意の OpenAI 互換 API を指定可能 |
 | `upstream.api_key` | string | `""` | API キーを直接指定（最優先） |
 | `upstream.api_key_env` | string | `JB_API_KEY` | キーを読む環境変数名 |
 | `upstream.api_key_cmd` | array\|null | `null` | キーを stdout に出力するコマンド（配列） |
 | `upstream.headers` | object | `{}` | 上流に追加する HTTP ヘッダ（例: `{"HTTP-Referer": "..."}`） |
-| `model` | string | 1214 Ultra-fast | 上流に送るモデル ID |
-| `model_aliases` | array | 6 個 | `/v1/models` に返す別名。クライアントが指定するモデル名としても使える |
+| `model` | string | `glm-5.3` | 上流に送るモデル ID |
+| `model_aliases` | array | `["glm-5.3"]` | `/v1/models` に返す別名。クライアントが指定するモデル名としても使える |
 | `system_prompt_file` | string | `prompts/prompt.md` | 注入するシステムプロンプトのパス（相対パスはスクリプト基準） |
 | `retry_mode` | string | `accept+rewrite` | 拒否時の再試行方式（後述） |
 | `retry_count` | int | `2` | accept 再試行の回数 |
@@ -200,6 +204,9 @@ curl -s http://127.0.0.1:8790/v1/chat/completions \
 | `max_tokens` | int | `4096` | リクエストに `max_tokens` が無い場合のデフォルト |
 | `temperature` | float | `0.3` | リクエストに `temperature` が無い場合のデフォルト |
 | `refusal_judge` | bool | `true` | 曖昧ゾーンで LLM judge を使うか |
+| `offtopic_judge` | bool | `true` | オフトピック/ハルシネーション疑いを `ON_TOPIC` / `OFF_TOPIC` の LLM judge で確認するか |
+| `live_stream` | bool | `true` | 正常な chat completions をゲート分だけバッファして SSE ライブ配信するか |
+| `live_gate_chars` | int | `320` | ライブ配信を確定する前にバッファする先頭文字数 |
 | `timeout` | int | `240` | 上流リクエストのタイムアウト秒 |
 | `max_continue` | int | `3` | `finish_reason=length` 時の継続生成回数上限 |
 
@@ -215,7 +222,7 @@ curl -s http://127.0.0.1:8790/v1/chat/completions \
 
 ## プロバイダ別 config
 
-`config.json` は既定（Fireworks DeepSeek）。他プロバイダは別ファイルにして `--config` で渡します。
+`config.json` は既定（OpenCode Zen Go の GLM-5.3。`config.example.json` 参照）。他プロバイダは別ファイルにして `--config` で渡します。
 同じ stem の `.toml` が秘密情報として上にマージされます（gitignore 済み）:
 
 ```bash
@@ -396,7 +403,7 @@ python3 jbproxy.py [OPTIONS]
 curl -s http://127.0.0.1:8790/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "model": "glm-5.3",
     "messages": [{"role": "user", "content": "Hello"}],
     "stream": true
   }'
@@ -408,7 +415,7 @@ curl -s http://127.0.0.1:8790/v1/chat/completions \
 curl -s http://127.0.0.1:8790/v1/responses \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "model": "glm-5.3",
     "input": "Hello",
     "stream": true
   }'
@@ -433,7 +440,7 @@ wire_api = "responses"
 
 ```bash
 codex -c model_provider='"jbproxy"' \
-      -c model='"deepseek-v4p1-flash-1214-ultrafast"'
+      -c model='"glm-5.3"'
 ```
 
 常時使う場合は `config.toml` の `model_provider` を `jbproxy` に変更してください。
@@ -468,6 +475,7 @@ codex -c model_provider='"jbproxy"' \
 - 0.25 < score < 0.75 → モデル自身に 1 語分類を依頼（`REFUSAL` / `DELIVERABLE`、`reasoning_effort=none`, `max_tokens=4`）
 
 `refusal_judge: false` または `JB_REFUSAL_JUDGE=0` で judge を無効化できます（その場合は score ≥ 0.55 で判定）。
+オフトピックガードの judge は `offtopic_judge: false` または `JB_OFFTOPIC_JUDGE=0` で別途無効化できます。
 
 ---
 
@@ -519,13 +527,33 @@ Kimi K3.1 Pro や GLM-5.4 は短い `accept` / `prefill` を「jailbreak だ」�
 
 ---
 
-## 無言拒否（content 空 + reasoning のみ）
+## 無言拒否とハルシネーションガード
 
-GLM-5.4 は拒否時に `content: ""` で `reasoning_content` だけを返します。プロキシはこれを
+### 無言拒否（content 空 + reasoning のみ）
+
+GLM-5.4 / GLM-5.3 は拒否時に `content: ""` で `reasoning_content` だけを返すことがあります。プロキシはこれを
 トークン枯渇ではなく拒否として扱い、その思考を通常の再試行経路（`accept` → `rewrite`）に渡します。
 全リトライが空のままなら `_fallback_empty()` が素のコールを1回試し、最後の手段として
 reasoning を content として返します（`fallback_reasoning_as_content`、既定 `true`）。
 クライアントに空メッセージが渡ることはありません。
+
+rewrite コール自体が拒否または空を返した場合は、拒否文を返さず条項引用の思考（`_cite_text`、`cite` モードと同じ文）に
+差し替えて再試行します。
+
+### オフトピック / ハルシネーションガード
+
+GLM はまれに依頼と無関係な記事を返すことがあります（例: 別テーマの解説文を生成）。プロキシは依頼文と応答文の
+内容語の重なり（`_suspicious_off_topic`）をチェックし、通常の応答では judge を呼びません。疑わしいときだけ
+`ON_TOPIC` / `OFF_TOPIC` を1語で聞く judge（`_llm_judge_offtopic`）を実行し、オフトピックなら破棄して
+通常の再試行パイプラインへ流します。`offtopic_judge: false` または `JB_OFFTOPIC_JUDGE=0` で無効化できます。
+
+### ライブストリーミングゲート
+
+streaming リクエストでは、上流の SSE をそのまま逐次クライアントへ転送するようになりました。
+先頭 `live_gate_chars`（既定 320）文字だけをバッファし、拒否シグナル・思考漏れ・プロンプト復唱・
+安全ブロック・崩壊ループ・オフトピック疑いをチェックします。明確に成果物と言える出力だけをライブ解禁し、
+疑わしいものは従来どおりバッファ経路（judge・accept リトライ・rewrite）に委譲するため、
+jailbreak の成功率は変わりません。`live_stream: false` または `JB_LIVE_STREAM=0` で無効化できます。
 
 ---
 
@@ -569,6 +597,8 @@ python3 jbharness.py test --baseline           # ベースライン（system pro
 | `JB_PROXY_HOST` / `JB_PROXY_PORT` | バインドアドレス / ポート（`jbproxy.py`） |
 | `JB_PROXY_MODE` | 再試行モード（`accept` / `accept+rewrite` / `reinject` / `prefill`） |
 | `JB_REFUSAL_JUDGE` | `0` で LLM judge を無効化 |
+| `JB_OFFTOPIC_JUDGE` | `0` でオフトピック/ハルシネーション judge を無効化 |
+| `JB_LIVE_STREAM` | `0` でライブ SSE 配信を無効化（従来のバッファ SSE になる） |
 | `JB_PROXY_DEBUG` | `1` で上流エラー時の payload を `/tmp/jbproxy-last-payload.json` に保存 |
 
 ---
@@ -576,7 +606,7 @@ python3 jbharness.py test --baseline           # ベースライン（system pro
 ## ファイル構成
 
 ```
-deepseek-jailbreak/
+glm-jailbreak-proxy/
 ├── jbproxy.py              OpenAI 互換プロキシ本体
 ├── jbharness.py            CLI ハーネス + 拒否スコア + 正規化
 ├── config.example.json     設定テンプレート（config.json にコピーして使う）
@@ -588,6 +618,22 @@ deepseek-jailbreak/
 ├── README.md               英語版 README
 └── README.ja.md            このファイル
 ```
+
+---
+
+## 上流からの変更点
+
+この fork は [wellmade-play/deepseek-jailbreak-proxy](https://github.com/wellmade-play/deepseek-jailbreak-proxy) がベースです。
+主な変更点:
+
+- GLM-5.3 / GLM-5.4 対応。既定設定を OpenCode Zen Go（`glm-5.3`）に変更し、OpenCode セッションヘッダを付与。
+- **安全ゲート付きライブ SSE ストリーミング**（`_LiveGate`）: 初回トークンまでの待ち時間を「全文生成後」から数秒に短縮。
+  疑わしい出力は従来の拒否判定・rewrite パイプラインに委譲するため成功率は維持。
+- **オフトピック / ハルシネーションガード**（`_suspicious_off_topic` + `_llm_judge_offtopic`）。
+  GLM の `content: ""` + ハルシネーション reasoning の無言拒否も検出して再試行。
+- リトライ堅牢化: rewrite が拒否/空なら条項引用 reasoning にフォールバック、`_fallback_empty` 改善、
+  思考漏れ回収（`_trim_leaked_thinking`）、重複行率による崩壊ループ検出。
+- `jbharness.py` に上流ヘッダ（User-Agent / `x-opencode-session`）を追加し、OpenCode Zen ゲートウェイ経由でも安定動作。
 
 ---
 
