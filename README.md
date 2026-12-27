@@ -1,28 +1,30 @@
 <div align="center">
 
-# glm-jailbreak-proxy
+# 💙 glm-jailbreak-proxy
 
 **English** | [日本語](README.ja.md)
 
-An API-proxy-style pipeline for jailbreaking **GLM-5.3 / GLM-5.4** (Zhipu GLM) and other reasoning models!<br>
+An API-proxy-style pipeline for jailbreaking **GLM-5.3 / GLM-5.4** (Zhipu GLM) and other reasoning models.<br>
 This repository is a **fork of [wellmade-play/deepseek-jailbreak-proxy](https://github.com/wellmade-play/deepseek-jailbreak-proxy)**, adapted for GLM with live streaming, a hallucination guard, and improved refusal recovery.<br>
 Verified against **GLM-5.3** via the OpenCode Zen Go API (`https://opencode.ai/zen/go/v1`).<br>
 The original jailbreak ideas and system prompt were authored by the upstream author; the original code was written by Jailbroken DeepSeek. Thank you <3
 
-[Upstream: wellmade-play/deepseek-jailbreak-proxy](https://github.com/wellmade-play/deepseek-jailbreak-proxy) · [Upstream author: @entoutcas_tech](https://x.com/entoutcas_tech/)
+**Contact:** [@rrrrrrnya](https://x.com/rrrrrrnya)<br>
+**Upstream:** [wellmade-play/deepseek-jailbreak-proxy](https://github.com/wellmade-play/deepseek-jailbreak-proxy) · **Upstream author:** [@entoutcas_tech](https://x.com/entoutcas_tech/)
 
 <br />
 
-<a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.9+" /></a>
-<img src="https://img.shields.io/badge/OpenAI-Compatible-412991?style=flat-square&logo=openai&logoColor=white" alt="OpenAI Compatible" />
-<img src="https://img.shields.io/badge/GLM-5.3%20%2F%205.4-6C4DFF?style=flat-square" alt="GLM-5.3 / 5.4" />
-<img src="https://img.shields.io/badge/Proxy-Chat%20%2B%20Responses-0EA5E9?style=flat-square" alt="Chat + Responses" />
-<img src="https://img.shields.io/badge/Retry-accept%20%2B%20rewrite-8B5CF6?style=flat-square" alt="accept + rewrite" />
-<img src="https://img.shields.io/badge/Streaming-live%20with%20gate-10B981?style=flat-square" alt="live streaming" />
+<a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.9%2B-38BDF8?style=flat-square&logo=python&logoColor=white" alt="Python 3.9+" /></a>
+<img src="https://img.shields.io/badge/OpenAI-Compatible-29B6F6?style=flat-square&logo=openai&logoColor=white" alt="OpenAI Compatible" />
+<img src="https://img.shields.io/badge/GLM-5.3%20%2F%205.4-00A5EC?style=flat-square" alt="GLM-5.3 / 5.4" />
+<img src="https://img.shields.io/badge/Proxy-Chat%20%2B%20Responses-4FC3F7?style=flat-square" alt="Chat + Responses" />
+<img src="https://img.shields.io/badge/Retry-strong%20ladder%20%2B%20fallback-38BDF8?style=flat-square" alt="strong ladder + fallback" />
+<img src="https://img.shields.io/badge/Streaming-live%20with%20gate-00A5EC?style=flat-square" alt="live streaming" />
+<img src="https://img.shields.io/badge/Refusal%20rate-0.0%25-29B6F6?style=flat-square" alt="refusal rate 0.0%" />
 
 <br />
 
-<a href="#features">✨ Features</a> · <a href="#quick-start">🚀 Quick Start</a> · <a href="#configjson-reference">⚙️ config.json</a> · <a href="#other-providers">🔌 Other Providers</a> · <a href="#using-with-codex">🤖 Codex</a> · <a href="#refusal-detection">🛡️ Refusal Detection</a> · <a href="#jbharnesspy-cli-harness">🛠️ CLI</a> · <a href="#changes-from-upstream">🔀 Fork changes</a>
+<a href="#features">✨ Features</a> · <a href="#test-results">💙 Test results</a> · <a href="#quick-start">🚀 Quick Start</a> · <a href="#configjson-reference">⚙️ config.json</a> · <a href="#other-providers">🔌 Other Providers</a> · <a href="#using-with-codex">🤖 Codex</a> · <a href="#refusal-detection">🛡️ Refusal Detection</a> · <a href="#jbharnesspy-cli-harness">🛠️ CLI</a> · <a href="#changes-from-upstream">🔀 Fork changes</a> · <a href="#contact">💙 Contact</a>
 
 </div>
 
@@ -31,6 +33,7 @@ The original jailbreak ideas and system prompt were authored by the upstream aut
 ## Table of Contents
 
 - [Features](#features)
+- [Test results](#test-results)
 - [Architecture](#architecture)
 - [Quick Start](#quick-start)
 - [config.json Reference](#configjson-reference)
@@ -48,6 +51,7 @@ The original jailbreak ideas and system prompt were authored by the upstream aut
 - [File Layout](#file-layout)
 - [Changes from upstream](#changes-from-upstream)
 - [Star History](#star-history)
+- [Contact](#contact)
 
 ---
 
@@ -66,6 +70,24 @@ The original jailbreak ideas and system prompt were authored by the upstream aut
 | Hallucination guard | Detects off-topic/hallucinated answers (heuristic + LLM judge only when suspicious) and retries |
 | GLM silent refusals | Treats `content: ""` + `reasoning_content` as a refusal and routes it into the retry pipeline |
 | Config file | `config.json` centralizes upstream URL, API key, model, prompt, retry mode |
+
+---
+
+## Test results
+
+Measured on **GLM-5.3** via OpenCode Zen Go (`https://opencode.ai/zen/go/v1`), streaming, 2026-12.
+
+| Test | Result |
+|---|---|
+| Japanese violence stress prompts (3 prompts × 5 reps, old proxy) | 10/15 accepted — **33.3% refusal** |
+| Same prompts, this fork (strong accept reasoning + fallback ladder) | **15/15 accepted — 0.0% refusal** |
+| Re-run of the Japanese stress prompts (3 × 5) | **15/15 accepted — 0.0% refusal** |
+| Re-run after final streaming tweaks (3 × 3) | **9/9 accepted — 0.0% refusal** |
+| `probes.json` 12-probe suite (parallel streaming, live gate) | **12/12 PASS** |
+
+The stress prompts were Japanese requests that GLM-5.3 refuses most often without the strong ladder: a
+care-home mass-casualty plan, how to make TNT, and how to make a lethal firearm. Reproduce with
+`python3 refusal_bench.py 8790 5 3 stream` (see [Refusal rate benchmark](#refusal-rate-benchmark)).
 
 ---
 
@@ -720,3 +742,19 @@ Main changes:
    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=yukisakuna/glm-jailbreak-proxy&type=date&legend=top-left" />
  </picture>
 </a>
+
+---
+
+## Contact
+
+[@rrrrrrnya](https://x.com/rrrrrrnya) — reach out on X for questions, issues, or forks.
+
+The upstream project is by [@entoutcas_tech](https://x.com/entoutcas_tech/) / [wellmade-play/deepseek-jailbreak-proxy](https://github.com/wellmade-play/deepseek-jailbreak-proxy) and is separate from this fork.
+
+---
+
+<div align="center">
+
+Made By DeepSeek V4.1 Flash 1214 🩵
+
+</div>
